@@ -2,7 +2,7 @@
 
 A full-stack **MERN** (MongoDB, Express, React, Node.js) web application that connects **blood donors, hospitals, and blood bank organizations** on a single platform — making it easier to track blood inventory, manage donors, and fulfill emergency blood requests.
 
-**Live demo:** [[blood-bank-website-3pqy.onrender.com](https://blood-bank-website-3pqy.onrender.com/login)](https://blood-bank-website-tau.vercel.app)
+**Live demo:** (https://blood-bank-website-tau.vercel.app)
 
 ---
 
