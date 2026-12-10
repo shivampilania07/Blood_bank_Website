@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 import HomePage from "./pages/HomePage";
 import Login from "./pages/auth/Login";
 import Register from "./pages/auth/Register";
@@ -6,13 +6,13 @@ import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import ProtectedRoutes from "./components/Routes/ProtectedRoutes";
 import PublicRoutes from "./components/Routes/PublicRoutes";
-import Donar from "./pages/Dashboard/Donar";
+import Donor from "./pages/Dashboard/Donor";
 import Hospital from "./pages/Dashboard/Hospital";
 import OrganizationPage from "./pages/Dashboard/OrganizationPage";
 import Consumer from "./pages/Dashboard/Consumer";
 import Donation from "./pages/Donation";
 import Analytics from "./pages/Dashboard/Analytics";
-import DonarList from "./pages/Admin/DonarList";
+import DonorList from "./pages/Admin/DonorList";
 import HospitalList from "./pages/Admin/HospitalList";
 import OrganizationList from "./pages/Admin/OrganizationList";
 import AdminHome from "./pages/Admin/AdminHome";
@@ -20,53 +20,60 @@ import AdminHome from "./pages/Admin/AdminHome";
 function App() {
   return (
     <div>
-      <ToastContainer />
+      <ToastContainer position="top-right" autoClose={3000} />
       <Routes>
         <Route
           path="/"
           element={
-            <ProtectedRoutes>
+            <ProtectedRoutes allowedRoles={["organization"]}>
               <HomePage />
             </ProtectedRoutes>
           }
         />
         <Route
-          path="/donar"
+          path="/donor"
           element={
-            <ProtectedRoutes>
-              <Donar />
+            <ProtectedRoutes allowedRoles={["organization"]}>
+              <Donor />
             </ProtectedRoutes>
           }
         />
-
         <Route
           path="/hospital"
           element={
-            <ProtectedRoutes>
+            <ProtectedRoutes allowedRoles={["organization"]}>
               <Hospital />
             </ProtectedRoutes>
           }
         />
         <Route
-          path="/donar-list"
+          path="/analytics"
           element={
-            <ProtectedRoutes>
-              <DonarList />
+            <ProtectedRoutes allowedRoles={["organization"]}>
+              <Analytics />
             </ProtectedRoutes>
           }
         />
         <Route
           path="/admin"
           element={
-            <ProtectedRoutes>
+            <ProtectedRoutes allowedRoles={["admin"]}>
               <AdminHome />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/donor-list"
+          element={
+            <ProtectedRoutes allowedRoles={["admin"]}>
+              <DonorList />
             </ProtectedRoutes>
           }
         />
         <Route
           path="/hospital-list"
           element={
-            <ProtectedRoutes>
+            <ProtectedRoutes allowedRoles={["admin"]}>
               <HospitalList />
             </ProtectedRoutes>
           }
@@ -74,24 +81,15 @@ function App() {
         <Route
           path="/org-list"
           element={
-            <ProtectedRoutes>
+            <ProtectedRoutes allowedRoles={["admin"]}>
               <OrganizationList />
-            </ProtectedRoutes>
-          }
-        />
-
-        <Route
-          path="/analytics"
-          element={
-            <ProtectedRoutes>
-              <Analytics />
             </ProtectedRoutes>
           }
         />
         <Route
           path="/consumer"
           element={
-            <ProtectedRoutes>
+            <ProtectedRoutes allowedRoles={["hospital"]}>
               <Consumer />
             </ProtectedRoutes>
           }
@@ -99,7 +97,7 @@ function App() {
         <Route
           path="/donation"
           element={
-            <ProtectedRoutes>
+            <ProtectedRoutes allowedRoles={["donor"]}>
               <Donation />
             </ProtectedRoutes>
           }
@@ -107,7 +105,7 @@ function App() {
         <Route
           path="/organization"
           element={
-            <ProtectedRoutes>
+            <ProtectedRoutes allowedRoles={["donor", "hospital"]}>
               <OrganizationPage />
             </ProtectedRoutes>
           }
@@ -128,6 +126,7 @@ function App() {
             </PublicRoutes>
           }
         />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
   );

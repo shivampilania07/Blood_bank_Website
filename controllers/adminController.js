@@ -1,134 +1,85 @@
+const mongoose = require("mongoose");
 const userModel = require("../models/userModel");
+const inventoryModel = require("../models/inventoryModel");
 
-//GET DONAR LIST
-const getDonarListController = async (req, res) => {
+const listUsersByRole = (role, responseKey, label) => async (req, res) => {
   try {
-    const donarData = await userModel
-      .find({ role: "donar" })
+    const users = await userModel
+      .find({ role })
+      .select("-password")
       .sort({ createdAt: -1 });
 
     return res.status(200).send({
       success: true,
-      TotalCount: donarData.length,
-      message: "Donar list Fetched Successfully",
-      donarData,
+      TotalCount: users.length,
+      message: `${label} list Fetched Successfully`,
+      [responseKey]: users,
     });
   } catch (error) {
     console.log(error);
     return res.status(500).send({
       success: false,
-      message: "Error in Donar LIST API",
-      error,
+      message: `Error in ${label} List API`,
     });
   }
 };
 
-//GET HOSPITAL LIST
-const getHospitalListController = async (req, res) => {
+const deleteUserByRole = (role, label) => async (req, res) => {
   try {
-    const hospitalData = await userModel
-      .find({ role: "hospital" })
-      .sort({ createdAt: -1 });
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).send({
+        success: false,
+        message: `Invalid ${label} ID`,
+      });
+    }
+
+    const deletedUser = await userModel.findOneAndDelete({ _id: id, role });
+    if (!deletedUser) {
+      return res.status(404).send({
+        success: false,
+        message: `${label} not found`,
+      });
+    }
+
+    if (role === "organization") {
+      await inventoryModel.deleteMany({ organization: id });
+    }
 
     return res.status(200).send({
       success: true,
-      TotalCount: hospitalData.length,
-      message: "Hospital list Fetched Successfully",
-      hospitalData,
+      message: `Successfully deleted ${label} Data`,
     });
   } catch (error) {
     console.log(error);
     return res.status(500).send({
       success: false,
-      message: "Error in Hospital LIST API",
-      error,
+      message: `Error while deleting ${label}`,
     });
   }
 };
 
-//GET ORG LIST
-const getOrgListController = async (req, res) => {
-  try {
-    const orgData = await userModel
-      .find({ role: "organization" })
-      .sort({ createdAt: -1 });
+const getDonorListController = listUsersByRole("donor", "donorData", "Donor");
+const getHospitalListController = listUsersByRole(
+  "hospital",
+  "hospitalData",
+  "Hospital",
+);
+const getOrgListController = listUsersByRole(
+  "organization",
+  "orgData",
+  "Organization",
+);
 
-    return res.status(200).send({
-      success: true,
-      TotalCount: orgData.length,
-      message: "Organization list Fetched Successfully",
-      orgData,
-    });
-  } catch (error) {
-    console.log(error);
-    return res.status(500).send({
-      success: false,
-      message: "Error in Organization LIST API",
-      error,
-    });
-  }
-};
+const deleteDonorController = deleteUserByRole("donor", "Donor");
+const deleteHospitalController = deleteUserByRole("hospital", "Hospital");
+const deleteOrgController = deleteUserByRole("organization", "Organization");
 
-//DELETE DONAR
-const deleteDonarController = async (req, res) => {
-  try {
-    await userModel.findByIdAndDelete(req.params.id);
-    return res.status(200).send({
-      success: true,
-      message: "Successfully deleted Donar Data",
-    });
-  } catch (error) {
-    console.log(error);
-    return res.status(500).send({
-      success: false,
-      message: "Error while Deleting Donar",
-      error,
-    });
-  }
-};
-
-//DELETE HOSPITAL
-const deleteHospitalController = async (req, res) => {
-  try {
-    await userModel.findByIdAndDelete(req.params.id);
-    return res.status(200).send({
-      success: true,
-      message: "Successfully deleted Hospital Data",
-    });
-  } catch (error) {
-    console.log(error);
-    return res.status(500).send({
-      success: false,
-      message: "Error while Deleting Hospital",
-      error,
-    });
-  }
-};
-
-//DELETE ORG
-const deleteOrgController = async (req, res) => {
-  try {
-    await userModel.findByIdAndDelete(req.params.id);
-    return res.status(200).send({
-      success: true,
-      message: "Successfully deleted Organization Data",
-    });
-  } catch (error) {
-    console.log(error);
-    return res.status(500).send({
-      success: false,
-      message: "Error while Deleting Organization",
-      error,
-    });
-  }
-};
-
-//Export
 module.exports = {
-  getDonarListController,
+  getDonorListController,
   getHospitalListController,
   getOrgListController,
-  deleteDonarController,
+  deleteDonorController,
   deleteHospitalController,
   deleteOrgController,
 };

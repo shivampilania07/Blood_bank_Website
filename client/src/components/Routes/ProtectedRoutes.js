@@ -1,32 +1,38 @@
 import React, { useEffect } from "react";
-import { useDispatch } from "react-redux";
-import API from "../../services/api";
-import { getCurrentUser } from "../../redux/features/auth/authAction";
+import { useDispatch, useSelector } from "react-redux";
 import { Navigate } from "react-router-dom";
+import { getCurrentUser } from "../../redux/features/auth/authAction";
+import { getDefaultRouteForRole } from "../../services/authService";
+import Spinner from "../Shared/Spinner";
 
-const ProtectedRoutes = ({ children }) => {
+const ProtectedRoutes = ({ children, allowedRoles }) => {
   const dispatch = useDispatch();
-  //get user current
-  const getUser = async () => {
-    try {
-      const { data } = await API.get("/auth/current-user");
-      if (data?.success) {
-        dispatch(getCurrentUser(data));
-      }
-    } catch (error) {
-      localStorage.clear();
-      console.log(error);
-    }
-  };
-  useEffect(() => {
-    getUser();
-  });
+  const { user, token, loading } = useSelector((state) => state.auth);
+  const storedToken = token || localStorage.getItem("token");
 
-  if (localStorage.getItem("token")) {
-    return children;
-  } else {
-    return <Navigate to="/login" />;
+  useEffect(() => {
+    if (storedToken && !user) {
+      dispatch(getCurrentUser());
+    }
+  }, [dispatch, storedToken, user]);
+
+  if (!storedToken) {
+    return <Navigate to="/login" replace />;
   }
+
+  if (!user && loading) {
+    return <Spinner />;
+  }
+
+  if (!user) {
+    return <Spinner />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return <Navigate to={getDefaultRouteForRole(user.role)} replace />;
+  }
+
+  return children;
 };
 
 export default ProtectedRoutes;

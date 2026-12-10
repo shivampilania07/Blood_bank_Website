@@ -1,27 +1,19 @@
 const express = require("express");
 const authMiddleware = require("../middlewares/authMiddleware");
+const adminMiddleware = require("../middlewares/adminMiddleware");
 const {
-  getDonarListController,
+  getDonorListController,
   getHospitalListController,
   getOrgListController,
-  deleteDonarController,
+  deleteDonorController,
   deleteHospitalController,
   deleteOrgController,
 } = require("../controllers/adminController");
-const adminMiddleware = require("../middlewares/adminMiddleware");
 
-//Routes
 const router = express.Router();
 
-//GET || DONAR LIST
-router.get(
-  "/donar-list",
-  authMiddleware,
-  adminMiddleware,
-  getDonarListController,
-);
+router.get("/donor-list", authMiddleware, adminMiddleware, getDonorListController);
 
-//GET || HOSPITAL LIST
 router.get(
   "/hospital-list",
   authMiddleware,
@@ -29,18 +21,15 @@ router.get(
   getHospitalListController,
 );
 
-//GET || ORGANIZATION
 router.get("/org-list", authMiddleware, adminMiddleware, getOrgListController);
 
-//DELETE || DONAR || GET
 router.delete(
-  "/delete-donar/:id",
+  "/delete-donor/:id",
   authMiddleware,
   adminMiddleware,
-  deleteDonarController,
+  deleteDonorController,
 );
 
-//DELETE || HOSPITAL || GET
 router.delete(
   "/delete-hospital/:id",
   authMiddleware,
@@ -48,7 +37,6 @@ router.delete(
   deleteHospitalController,
 );
 
-//DELETE || HOSPITAL || GET
 router.delete(
   "/delete-org/:id",
   authMiddleware,
@@ -56,5 +44,4 @@ router.delete(
   deleteOrgController,
 );
 
-//EXPORT
 module.exports = router;

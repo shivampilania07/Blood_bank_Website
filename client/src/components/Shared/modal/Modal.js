@@ -1,142 +1,184 @@
-import React, { useState } from "react";
-import { useSelector } from "react-redux";
+import React, { useRef, useState } from "react";
+import { toast } from "react-toastify";
 import InputType from "../Form/InputType";
 import API from "../../../services/api";
 
-const Modal = () => {
+const Modal = ({ onRecordCreated }) => {
   const [inventoryType, setInventoryType] = useState("in");
   const [bloodGroup, setBloodGroup] = useState("");
   const [quantity, setQuantity] = useState("");
   const [email, setEmail] = useState("");
-  const { user } = useSelector((state) => state.auth);
+  const [submitting, setSubmitting] = useState(false);
+  const closeBtnRef = useRef(null);
 
-  //handle modal data
+  const resetForm = () => {
+    setInventoryType("in");
+    setBloodGroup("");
+    setQuantity("");
+    setEmail("");
+  };
+
   const handleModalSubmit = async () => {
+    const trimmedEmail = email.trim();
+    const numericQuantity = Number(quantity);
+
+    if (!bloodGroup || !trimmedEmail || !quantity) {
+      toast.error("Please provide all fields");
+      return;
+    }
+
+    if (!Number.isFinite(numericQuantity) || numericQuantity <= 0) {
+      toast.error("Quantity must be greater than 0");
+      return;
+    }
+
     try {
-      if (!bloodGroup || !quantity) {
-        return alert("Please Provide All Fields");
-      }
+      setSubmitting(true);
       const { data } = await API.post("/inventory/create-inventory", {
-        email,
-        organization: user?._id,
+        email: trimmedEmail,
         inventoryType,
         bloodGroup,
-        quantity,
+        quantity: numericQuantity,
       });
+
       if (data?.success) {
-        alert("New Record Created");
-        window.location.reload();
+        toast.success(data.message || "New Record Created");
+        resetForm();
+        closeBtnRef.current?.click();
+        if (onRecordCreated) {
+          await onRecordCreated();
+        }
       }
     } catch (error) {
-      alert(error.response.data.message);
-      window.location.reload();
-      console.log(error);
+      toast.error(
+        error.response?.data?.message ||
+          error.message ||
+          "Failed to create inventory record",
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <>
-      <div
-        className="modal fade"
-        id="staticBackdrop"
-        data-bs-backdrop="static"
-        data-bs-keyboard="false"
-        tabIndex={-1}
-        aria-labelledby="staticBackdropLabel"
-        aria-hidden="true"
-      >
-        <div className="modal-dialog">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h1 className="modal-title fs-5" id="staticBackdropLabel">
-                Manage Blood Record
-              </h1>
-              <button
-                type="button"
-                className="btn-close"
-                data-bs-dismiss="modal"
-                aria-label="Close"
-              />
-            </div>
-            <div className="modal-body">
-              <div className="d-flex mb-3">
-                Blood Type: &nbsp;
-                <div className="form-check ms-3">
-                  <input
-                    type="radio"
-                    name="inRadio"
-                    defaultChecked
-                    value={"in"}
-                    onChange={(e) => setInventoryType(e.target.value)}
-                    className="form-check-input"
-                  />
-                  <label htmlFor="in" className="form-check-label">
-                    IN
-                  </label>
-                </div>
-                <div className="form-check ms-3">
-                  <input
-                    type="radio"
-                    name="inRadio"
-                    value={"out"}
-                    onChange={(e) => setInventoryType(e.target.value)}
-                    className="form-check-input"
-                  />
-                  <label htmlFor="out" className="form-check-label">
-                    OUT
-                  </label>
-                </div>
+    <div
+      className="modal fade"
+      id="staticBackdrop"
+      data-bs-backdrop="static"
+      data-bs-keyboard="false"
+      tabIndex={-1}
+      aria-labelledby="staticBackdropLabel"
+      aria-hidden="true"
+    >
+      <div className="modal-dialog">
+        <div className="modal-content">
+          <div className="modal-header">
+            <h1 className="modal-title fs-5" id="staticBackdropLabel">
+              Manage Blood Record
+            </h1>
+            <button
+              ref={closeBtnRef}
+              type="button"
+              className="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="Close"
+            />
+          </div>
+          <div className="modal-body">
+            <div className="d-flex mb-3">
+              Blood Type: &nbsp;
+              <div className="form-check ms-3">
+                <input
+                  type="radio"
+                  id="inventoryInRadio"
+                  name="inventoryType"
+                  value="in"
+                  checked={inventoryType === "in"}
+                  onChange={(e) => setInventoryType(e.target.value)}
+                  className="form-check-input"
+                />
+                <label htmlFor="inventoryInRadio" className="form-check-label">
+                  IN
+                </label>
               </div>
+              <div className="form-check ms-3">
+                <input
+                  type="radio"
+                  id="inventoryOutRadio"
+                  name="inventoryType"
+                  value="out"
+                  checked={inventoryType === "out"}
+                  onChange={(e) => setInventoryType(e.target.value)}
+                  className="form-check-input"
+                />
+                <label htmlFor="inventoryOutRadio" className="form-check-label">
+                  OUT
+                </label>
+              </div>
+            </div>
+
+            <div className="mb-2">
+              <label htmlFor="bloodGroupSelect" className="form-label">
+                Blood Group
+              </label>
               <select
+                id="bloodGroupSelect"
                 className="form-select"
-                aria-label="Default select example"
+                aria-label="Blood Group"
+                value={bloodGroup}
                 onChange={(e) => setBloodGroup(e.target.value)}
               >
-                <option defaultValue={"Open this select menu"}></option>
-                <option value={"O+"}>O+</option>
-                <option value={"O-"}>O-</option>
-                <option value={"AB+"}>AB+</option>
-                <option value={"AB-"}>AB-</option>
-                <option value={"A+"}>A+</option>
-                <option value={"A-"}>A-</option>
-                <option value={"B+"}>B+</option>
-                <option value={"B-"}>B-</option>
+                <option value="">Select Blood Group</option>
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+">B+</option>
+                <option value="B-">B-</option>
               </select>
-              <InputType
-                labelText={"Donar Email"}
-                labelFor={"donarEmail"}
-                inputType={"email"}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-              <InputType
-                labelText={"Quantity (ml)"}
-                labelFor={"quantity"}
-                inputType={"number"}
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-              />
             </div>
-            <div className="modal-footer">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                data-bs-dismiss="modal"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleModalSubmit}
-              >
-                Submit
-              </button>
-            </div>
+
+            <InputType
+              labelText={
+                inventoryType === "in" ? "Donor Email" : "Hospital Email"
+              }
+              labelFor={"inventoryEmail"}
+              inputType={"email"}
+              name={"email"}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <InputType
+              labelText={"Quantity (ml)"}
+              labelFor={"quantity"}
+              inputType={"number"}
+              name={"quantity"}
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+            />
+          </div>
+          <div className="modal-footer">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-bs-dismiss="modal"
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={submitting}
+              onClick={handleModalSubmit}
+            >
+              {submitting ? "Submitting..." : "Submit"}
+            </button>
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 };
 

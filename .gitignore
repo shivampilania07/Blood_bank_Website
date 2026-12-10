@@ -1,0 +1,16 @@
+node_modules/
+client/node_modules/
+client/build/
+.env
+.env*.local
+client/.env.local
+client/.env*.local
+.DS_Store
+client/.DS_Store
+.vercel/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.vercel
+.env*

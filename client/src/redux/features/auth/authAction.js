@@ -6,25 +6,20 @@ export const userLogin = createAsyncThunk(
   async ({ role, email, password }, { rejectWithValue }) => {
     try {
       const { data } = await API.post("/auth/login", { role, email, password });
-      console.log("LOGIN RESPONSE:", data);
-      //store token
-      if (data.success) {
+      if (data?.success && data?.token) {
         localStorage.setItem("token", data.token);
-        alert(data.message);
-        window.location.replace("/");
+        return data;
       }
-      return data;
+      return rejectWithValue(data?.message || "Login failed");
     } catch (error) {
-      if (error.response && error.response.data.message) {
+      if (error.response?.data?.message) {
         return rejectWithValue(error.response.data.message);
-      } else {
-        return rejectWithValue(error.message);
       }
+      return rejectWithValue(error.message || "Login failed");
     }
   },
 );
 
-//register
 export const userRegister = createAsyncThunk(
   "auth/register",
   async (
@@ -53,38 +48,36 @@ export const userRegister = createAsyncThunk(
         phone,
         website,
       });
-      if (data.success) {
-        alert("User Register Successfully");
-        //toast.success("User Register Successfully");
-        window.location.replace("/login");
+      if (data?.success) {
+        return data;
       }
+      return rejectWithValue(data?.message || "Registration failed");
     } catch (error) {
-      console.log(error);
-      if (error.response && error.response.data.message) {
+      if (error.response?.data?.message) {
         return rejectWithValue(error.response.data.message);
-      } else {
-        return rejectWithValue(error.message);
       }
+      return rejectWithValue(error.message || "Registration failed");
     }
   },
 );
 
-//current user
 export const getCurrentUser = createAsyncThunk(
   "auth/getCurrentUser",
-  async ({ rejectWithValue }) => {
+  async (_, { rejectWithValue }) => {
     try {
       const res = await API.get("/auth/current-user");
-      if (res?.data) {
-        return res?.data;
+      if (res?.data?.success) {
+        return res.data;
       }
+      return rejectWithValue(res?.data?.message || "Unable to fetch user");
     } catch (error) {
-      console.log(error);
-      if (error.response && error.response.data.message) {
-        return rejectWithValue(error.response.data.message);
-      } else {
-        return rejectWithValue(error.message);
+      if (error.response?.status === 401 || error.response?.status === 404) {
+        localStorage.removeItem("token");
       }
+      if (error.response?.data?.message) {
+        return rejectWithValue(error.response.data.message);
+      }
+      return rejectWithValue(error.message || "Unable to fetch user");
     }
   },
 );

@@ -1,38 +1,36 @@
 .sidebar {
-  height: 100vh !important;
-
+  min-height: calc(100vh - 56px);
+  height: 100%;
   background-color: #2e3200;
   box-shadow: 0 0 2px gray;
   color: white;
 }
 
 .menu {
-  padding-top: 100px;
+  padding-top: 60px;
 }
 
 .menu-item {
-  padding-top: 30px;
+  padding: 15px 10px;
 }
 
 .menu-item a {
   color: white;
   text-decoration: none;
-  font-size: 1.2rem;
+  font-size: 1.15rem;
 }
 
 .menu-item i {
-  font-size: 1.2rem;
+  font-size: 1.15rem;
   margin: 0 15px;
   color: white;
 }
 
-.active {
+.menu-item.active {
   background-color: white;
-  padding: 10px;
-  margin-top: 25px;
 }
 
-.active a,
-.active i {
+.menu-item.active a,
+.menu-item.active i {
   color: #2e3200;
 }

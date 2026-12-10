@@ -1,30 +1,3 @@
-// const JWT = require("jsonwebtoken");
-
-// module.exports = async (req, res, next) => {
-//   try {
-//     const token = req.headers["authorization"].split(" ")[1];
-//     JWT.verify(token, process.env.JWT_SECRET, (err, decode) => {
-//       console.log("DECODED TOKEN:", decode);
-//       if (err) {
-//         return res.status(401).send({
-//           success: false,
-//           message: "Auth Failed",
-//         });
-//       } else {
-//         req.userId = decode.userId;
-//         next();
-//       }
-//     });
-//   } catch (error) {
-//     console.log(error);
-//     return res.status(401).send({
-//       success: false,
-//       error,
-//       message: "Auth Failed",
-//     });
-//   }
-// };
-
 const JWT = require("jsonwebtoken");
 
 module.exports = (req, res, next) => {
@@ -46,7 +19,6 @@ module.exports = (req, res, next) => {
     }
 
     const token = authHeader.split(" ")[1];
-
     const decode = JWT.verify(token, process.env.JWT_SECRET);
 
     req.userId = decode.userId;
@@ -55,7 +27,6 @@ module.exports = (req, res, next) => {
     next();
   } catch (error) {
     console.log("JWT ERROR:", error.message);
-
     return res.status(401).send({
       success: false,
       message: "Auth Failed",

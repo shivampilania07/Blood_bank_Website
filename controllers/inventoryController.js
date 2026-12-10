@@ -1,85 +1,125 @@
-//Create Inventory
-
 const mongoose = require("mongoose");
 const inventoryModel = require("../models/inventoryModel");
 const userModel = require("../models/userModel");
 
+const VALID_BLOOD_GROUPS = ["O+", "O-", "AB+", "AB-", "A+", "A-", "B+", "B-"];
+
+const getAvailableBlood = async (organizationId, bloodGroup) => {
+  const organization = new mongoose.Types.ObjectId(organizationId);
+  const summary = await inventoryModel.aggregate([
+    { $match: { organization, bloodGroup } },
+    {
+      $group: {
+        _id: "$inventoryType",
+        total: { $sum: "$quantity" },
+      },
+    },
+  ]);
+
+  let totalIn = 0;
+  let totalOut = 0;
+  for (const row of summary) {
+    if (row._id === "in") totalIn = row.total;
+    if (row._id === "out") totalOut = row.total;
+  }
+  return totalIn - totalOut;
+};
+
+// CREATE INVENTORY
 const createInventoryController = async (req, res) => {
   try {
-    const { email } = req.body;
-    //validation
-    const user = await userModel.findOne({ email });
-    if (!user) {
-      throw new Error("User Not Found");
+    const { email, inventoryType, bloodGroup, quantity } = req.body;
+
+    if (!email || !inventoryType || !bloodGroup || quantity === undefined) {
+      return res.status(400).send({
+        success: false,
+        message: "All fields are required",
+      });
     }
-    // if (inventoryType === "in" && user.role != "donar") {
-    //   throw new Error("Not a Donar Account");
-    // }
-    // if (inventoryType === "out" && user.role != "hospital") {
-    //   throw new Error("Not a Hospital");
-    // }
 
-    if (req.body.inventoryType == "out") {
-      const requestedBloodGroup = req.body.bloodGroup;
-      const requestedQuantityOfBlood = req.body.quantity;
-      const organization = new mongoose.Types.ObjectId(req.userId);
+    if (!["in", "out"].includes(inventoryType)) {
+      return res.status(400).send({
+        success: false,
+        message: "Invalid inventory type",
+      });
+    }
 
-      //calculate Blood Quantity
-      const totalInOfRequestedBlood = await inventoryModel.aggregate([
-        {
-          $match: {
-            organization,
-            inventoryType: "in",
-            bloodGroup: requestedBloodGroup,
-          },
-        },
-        {
-          $group: {
-            _id: "$bloodGroup",
-            total: { $sum: "$quantity" },
-          },
-        },
-      ]);
-      //console.log("Total in", totalInOfRequestedBlood);
-      const totalIn = totalInOfRequestedBlood[0]?.total || 0;
+    if (!VALID_BLOOD_GROUPS.includes(bloodGroup)) {
+      return res.status(400).send({
+        success: false,
+        message: "Invalid blood group",
+      });
+    }
 
-      //Calculate OUT BLOOD QUANTITY
+    const parsedQuantity = Number(quantity);
+    if (!Number.isFinite(parsedQuantity) || parsedQuantity <= 0) {
+      return res.status(400).send({
+        success: false,
+        message: "Quantity must be a positive number",
+      });
+    }
 
-      const totalOutOfRequestedBloodGroup = await inventoryModel.aggregate([
-        {
-          $match: {
-            organization,
-            inventoryType: "out",
-            bloodGroup: requestedBloodGroup,
-          },
-        },
-        {
-          $group: {
-            _id: "$bloodGroup",
-            total: { $sum: "$quantity" },
-          },
-        },
-      ]);
-      const totalOut = totalOutOfRequestedBloodGroup[0]?.total || 0;
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const targetUser = await userModel
+      .findOne({ email: normalizedEmail })
+      .select("-password");
 
-      //in & Out Calc
-      const availableQuantityOfBloodGroup = totalIn - totalOut;
-      //validation
-      if (availableQuantityOfBloodGroup < requestedQuantityOfBlood) {
-        return res.status(500).send({
+    if (!targetUser) {
+      return res.status(404).send({
+        success: false,
+        message: "User not found for the provided email",
+      });
+    }
+
+    if (inventoryType === "in" && targetUser.role !== "donor") {
+      return res.status(400).send({
+        success: false,
+        message: "IN record requires a Donor account email",
+      });
+    }
+
+    if (inventoryType === "out" && targetUser.role !== "hospital") {
+      return res.status(400).send({
+        success: false,
+        message: "OUT record requires a Hospital account email",
+      });
+    }
+
+    if (inventoryType === "out") {
+      const available = await getAvailableBlood(req.userId, bloodGroup);
+      if (available < parsedQuantity) {
+        return res.status(400).send({
           success: false,
-          message: `Only ${availableQuantityOfBloodGroup}ml of ${requestedBloodGroup.toUpperCase()} is available`,
+          message: `Only ${available}ml of ${bloodGroup} is available`,
         });
       }
-      req.body.hospital = user?._id;
-    } else {
-      req.body.donar = user?._id;
     }
 
-    //save the record
-    req.body.organization = req.userId;
-    const inventory = new inventoryModel(req.body);
+    const inventory = new inventoryModel({
+      inventoryType,
+      bloodGroup,
+      quantity: parsedQuantity,
+      email: normalizedEmail,
+      organization: req.userId,
+      ...(inventoryType === "out"
+        ? { hospital: targetUser._id }
+        : { donor: targetUser._id }),
+    });
+
     await inventory.save();
+
+    // Guard against concurrent "out" requests overdrawing available blood stock
+    if (inventoryType === "out") {
+      const remaining = await getAvailableBlood(req.userId, bloodGroup);
+      if (remaining < 0) {
+        await inventoryModel.findByIdAndDelete(inventory._id);
+        return res.status(409).send({
+          success: false,
+          message: `Insufficient ${bloodGroup} blood stock`,
+        });
+      }
+    }
+
     return res.status(201).send({
       success: true,
       message: "New Blood Record Added",
@@ -89,29 +129,19 @@ const createInventoryController = async (req, res) => {
     return res.status(500).send({
       success: false,
       message: "Error In Create Inventory API",
-      error,
     });
   }
 };
 
-//GET ALL BLOOD RECORDS
+// GET ALL BLOOD RECORDS (ORGANIZATION)
 const getInventoryController = async (req, res) => {
   try {
-    const user = await userModel.findById(req.userId);
-
-    let inventory = [];
-
-    // ONLY ORGANIZATION CAN SEE INVENTORY
-    if (user.role === "organization") {
-      inventory = await inventoryModel
-        .find({
-          organization: req.userId,
-        })
-        .populate("donar")
-        .populate("hospital")
-        .populate("organization")
-        .sort({ createdAt: -1 });
-    }
+    const inventory = await inventoryModel
+      .find({ organization: req.userId })
+      .populate("donor", "-password")
+      .populate("hospital", "-password")
+      .populate("organization", "-password")
+      .sort({ createdAt: -1 });
 
     return res.status(200).send({
       success: true,
@@ -119,68 +149,68 @@ const getInventoryController = async (req, res) => {
     });
   } catch (error) {
     console.log(error);
-
     return res.status(500).send({
       success: false,
       message: "Error In Get Inventory",
-      error,
     });
   }
 };
 
-//GET HOSPITAL CONSUMER RECORDS
+// GET HOSPITAL CONSUMER / DONOR DONATION RECORDS
 const getInventoryHospitalController = async (req, res) => {
   try {
-    const user = await userModel.findById(req.userId);
+    const role = req.user?.role;
+    const filters = req.body?.filters || {};
+    const query = {};
 
-    let inventory = [];
-
-    // ONLY HOSPITAL CAN SEE THIS DATA
-    if (user.role === "hospital") {
-      inventory = await inventoryModel
-        .find({
-          hospital: req.userId,
-        })
-        .populate("donar")
-        .populate("hospital")
-        .populate("organization")
-        .sort({ createdAt: -1 });
-    } else if (user.role === "donar") {
-      inventory = await inventoryModel
-        .find({
-          donar: req.userId,
-          inventoryType: "in",
-        })
-        .populate("organization")
-        .sort({ createdAt: -1 });
+    if (role === "hospital") {
+      query.hospital = req.userId;
+      query.inventoryType = "out";
+    } else if (role === "donor") {
+      query.donor = req.userId;
+      query.inventoryType = "in";
+    } else {
+      return res.status(403).send({
+        success: false,
+        message: "Forbidden",
+      });
     }
+
+    if (filters.bloodGroup && VALID_BLOOD_GROUPS.includes(filters.bloodGroup)) {
+      query.bloodGroup = filters.bloodGroup;
+    }
+
+    const inventory = await inventoryModel
+      .find(query)
+      .populate("donor", "-password")
+      .populate("hospital", "-password")
+      .populate("organization", "-password")
+      .sort({ createdAt: -1 });
 
     return res.status(200).send({
       success: true,
-      message: "Hospital Consumer Record Fetched Successfully",
+      message: "Records Fetched Successfully",
       inventory,
     });
   } catch (error) {
     console.log(error);
-
     return res.status(500).send({
       success: false,
       message: "Error In Get Consumer Inventory",
-      error,
     });
   }
 };
 
-//GET BLOOD RECORD OF 3
+// GET RECENT 3 BLOOD RECORDS (ORGANIZATION)
 const getRecentInventoryController = async (req, res) => {
   try {
     const inventory = await inventoryModel
-      .find({
-        organization: req.userId,
-      })
-
+      .find({ organization: req.userId })
+      .populate("donor", "-password")
+      .populate("hospital", "-password")
       .sort({ createdAt: -1 })
       .limit(3);
+
     return res.status(200).send({
       success: true,
       message: "Recent Inventory Data",
@@ -191,134 +221,107 @@ const getRecentInventoryController = async (req, res) => {
     return res.status(500).send({
       success: false,
       message: "Error in Recent Inventory API",
-      error,
     });
   }
 };
 
-//GET DONAR RECORDS
-const getDonarsController = async (req, res) => {
+// GET DONOR RECORDS FOR ORGANIZATION
+const getDonorsController = async (req, res) => {
   try {
-    const user = await userModel.findById(req.userId);
-
-    if (user.role !== "organization") {
-      return res.status(200).send({
-        success: true,
-        donars: [],
-      });
-    }
-
-    const organization = req.userId;
-
-    const donorId = await inventoryModel.distinct("donar", {
-      organization,
+    const donorIds = await inventoryModel.distinct("donor", {
+      organization: req.userId,
     });
 
-    const donars = await userModel.find({
-      _id: { $in: donorId },
-    });
+    const donors = await userModel
+      .find({ _id: { $in: donorIds } })
+      .select("-password")
+      .sort({ createdAt: -1 });
 
     return res.status(200).send({
       success: true,
-      donars,
+      donors,
     });
   } catch (error) {
     console.log(error);
-
     return res.status(500).send({
       success: false,
-      message: "Error in Donar Records",
-      error,
+      message: "Error in Donor Records",
     });
   }
 };
 
-//GET HOSPITAL RECORDS
+// GET HOSPITAL RECORDS FOR ORGANIZATION
 const getHospitalController = async (req, res) => {
   try {
-    const user = await userModel.findById(req.userId);
-
-    // ONLY ORGANIZATION CAN SEE HOSPITAL DATA
-    if (user.role !== "organization") {
-      return res.status(200).send({
-        success: true,
-        hospital: [],
-      });
-    }
-
-    const organization = req.userId;
-
-    // THIS WAS MISSING
-    const hospitalId = await inventoryModel.distinct("hospital", {
-      organization,
+    const hospitalIds = await inventoryModel.distinct("hospital", {
+      organization: req.userId,
     });
 
-    const hospital = await userModel.find({
-      _id: { $in: hospitalId },
-    });
+    const hospitals = await userModel
+      .find({ _id: { $in: hospitalIds } })
+      .select("-password")
+      .sort({ createdAt: -1 });
 
     return res.status(200).send({
       success: true,
       message: "Hospital Data Fetched Successfully",
-      hospital,
+      hospitals,
     });
   } catch (error) {
     console.log(error);
-
     return res.status(500).send({
       success: false,
       message: "Error in Hospital Records",
-      error,
     });
   }
 };
 
-//GET ORG PROFILES
+// GET ORG PROFILES FOR DONOR
 const getOrganizationController = async (req, res) => {
   try {
-    const donar = req.userId;
-    const orgId = await inventoryModel.distinct("organization", { donar });
-    //find org
-    const organizations = await userModel.find({
-      _id: { $in: orgId },
-      role: "organization",
+    const orgIds = await inventoryModel.distinct("organization", {
+      donor: req.userId,
     });
+    const organizations = await userModel
+      .find({ _id: { $in: orgIds }, role: "organization" })
+      .select("-password")
+      .sort({ createdAt: -1 });
+
     return res.status(200).send({
       success: true,
-      message: "Org Data Fetched SuccessFully",
+      message: "Org Data Fetched Successfully",
       organizations,
     });
   } catch (error) {
     console.log(error);
     return res.status(500).send({
       success: false,
-      message: "ERROR in ORG API",
-      error,
+      message: "Error in Organization API",
     });
   }
 };
 
-//GET ORG-HOSPITAL PROFILES
+// GET ORG PROFILES FOR HOSPITAL
 const getOrganizationForHospitalController = async (req, res) => {
   try {
-    const hospital = req.userId;
-    const orgId = await inventoryModel.distinct("organization", { hospital });
-    //find org
-    const organizations = await userModel.find({
-      _id: { $in: orgId },
-      role: "organization",
+    const orgIds = await inventoryModel.distinct("organization", {
+      hospital: req.userId,
     });
+    const organizations = await userModel
+      .find({ _id: { $in: orgIds }, role: "organization" })
+      .select("-password")
+      .sort({ createdAt: -1 });
+
     return res.status(200).send({
       success: true,
-      message: "Hospital Org Data Fetched SuccessFully",
+      message: "Hospital Org Data Fetched Successfully",
       organizations,
     });
   } catch (error) {
     console.log(error);
     return res.status(500).send({
       success: false,
-      message: "ERROR in HospitalORG API",
-      error,
+      message: "Error in Hospital Organization API",
     });
   }
 };
@@ -326,7 +329,7 @@ const getOrganizationForHospitalController = async (req, res) => {
 module.exports = {
   createInventoryController,
   getInventoryController,
-  getDonarsController,
+  getDonorsController,
   getHospitalController,
   getOrganizationController,
   getOrganizationForHospitalController,

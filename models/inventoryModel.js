@@ -4,7 +4,7 @@ const inventorySchema = new mongoose.Schema(
   {
     inventoryType: {
       type: String,
-      required: [true, "inventory type require"],
+      required: [true, "inventory type is required"],
       enum: ["in", "out"],
     },
     bloodGroup: {
@@ -15,10 +15,13 @@ const inventorySchema = new mongoose.Schema(
     quantity: {
       type: Number,
       required: [true, "blood quantity is required"],
+      min: [1, "blood quantity must be at least 1 ml"],
     },
     email: {
       type: String,
-      required: [true, "Donar Email is Required"],
+      required: [true, "email is required"],
+      lowercase: true,
+      trim: true,
     },
     organization: {
       type: mongoose.Schema.Types.ObjectId,
@@ -32,7 +35,7 @@ const inventorySchema = new mongoose.Schema(
         return this.inventoryType === "out";
       },
     },
-    donar: {
+    donor: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "users",
       required: function () {

@@ -1,9 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { getCurrentUser, userLogin, userRegister } from "./authAction";
 
-const token = localStorage.getItem("token")
-  ? localStorage.getItem("token")
-  : null;
+const token = localStorage.getItem("token") || null;
 
 const initialState = {
   loading: false,
@@ -14,52 +12,67 @@ const initialState = {
 
 const authSlice = createSlice({
   name: "auth",
-  initialState: initialState,
-  reducers: {},
+  initialState,
+  reducers: {
+    logout: (state) => {
+      localStorage.removeItem("token");
+      state.loading = false;
+      state.user = null;
+      state.token = null;
+      state.error = null;
+    },
+    clearAuthError: (state) => {
+      state.error = null;
+    },
+  },
   extraReducers: (builder) => {
-    //login user
+    // Login user
     builder.addCase(userLogin.pending, (state) => {
       state.loading = true;
       state.error = null;
     });
     builder.addCase(userLogin.fulfilled, (state, { payload }) => {
       state.loading = false;
-      state.user = payload.user;
-      state.token = payload.token;
+      state.user = payload?.user || null;
+      state.token = payload?.token || null;
     });
     builder.addCase(userLogin.rejected, (state, action) => {
       state.loading = false;
       state.error = action.payload;
     });
 
-    //Register user
+    // Register user
     builder.addCase(userRegister.pending, (state) => {
       state.loading = true;
       state.error = null;
     });
-    builder.addCase(userRegister.fulfilled, (state, { payload }) => {
+    builder.addCase(userRegister.fulfilled, (state) => {
       state.loading = false;
-      state.user = payload.user;
     });
     builder.addCase(userRegister.rejected, (state, action) => {
       state.loading = false;
       state.error = action.payload;
     });
 
-    //Current user
+    // Current user
     builder.addCase(getCurrentUser.pending, (state) => {
       state.loading = true;
       state.error = null;
     });
     builder.addCase(getCurrentUser.fulfilled, (state, { payload }) => {
       state.loading = false;
-      state.user = payload.user;
+      state.user = payload?.user || null;
     });
     builder.addCase(getCurrentUser.rejected, (state, action) => {
       state.loading = false;
       state.error = action.payload;
+      if (!localStorage.getItem("token")) {
+        state.user = null;
+        state.token = null;
+      }
     });
   },
 });
 
+export const { logout, clearAuthError } = authSlice.actions;
 export default authSlice;

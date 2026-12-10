@@ -1,61 +1,45 @@
 const inventoryModel = require("../models/inventoryModel");
 const mongoose = require("mongoose");
 
-//GET BLOOD DATA
+const BLOOD_GROUPS = ["O+", "O-", "AB+", "AB-", "A+", "A-", "B+", "B-"];
+
+// GET BLOOD DATA IN DETERMINISTIC ORDER VIA SINGLE AGGREGATION
 const bloodGroupDetailsController = async (req, res) => {
   try {
-    const bloodGroups = ["O+", "O-", "AB+", "AB-", "A+", "A-", "B+", "B-"];
-    const bloodGroupData = [];
     const organization = new mongoose.Types.ObjectId(req.userId);
-    //get single blood group
-    await Promise.all(
-      bloodGroups.map(async (bloodGroup) => {
-        //count total in
-        const totalIn = await inventoryModel.aggregate([
-          {
-            $match: {
-              bloodGroup: bloodGroup,
-              inventoryType: "in",
-              organization,
-            },
+    const aggregated = await inventoryModel.aggregate([
+      { $match: { organization } },
+      {
+        $group: {
+          _id: {
+            bloodGroup: "$bloodGroup",
+            inventoryType: "$inventoryType",
           },
-          {
-            $group: {
-              _id: null,
-              total: { $sum: "$quantity" },
-            },
-          },
-        ]);
+          total: { $sum: "$quantity" },
+        },
+      },
+    ]);
 
-        //count total Out
-        const totalOut = await inventoryModel.aggregate([
-          {
-            $match: {
-              bloodGroup: bloodGroup,
-              inventoryType: "out",
-              organization,
-            },
-          },
-          {
-            $group: {
-              _id: null,
-              total: { $sum: "$quantity" },
-            },
-          },
-        ]);
-        //Calculate Total
-        const availableBlood =
-          (totalIn[0]?.total || 0) - (totalOut[0]?.total || 0);
+    const totalsMap = {};
+    for (const entry of aggregated) {
+      const { bloodGroup, inventoryType } = entry._id;
+      if (!totalsMap[bloodGroup]) {
+        totalsMap[bloodGroup] = { in: 0, out: 0 };
+      }
+      totalsMap[bloodGroup][inventoryType] = entry.total;
+    }
 
-        //Push data
-        bloodGroupData.push({
-          bloodGroup,
-          totalIn: totalIn[0]?.total || 0,
-          totalOut: totalOut[0]?.total || 0,
-          availableBlood,
-        });
-      }),
-    );
+    const bloodGroupData = BLOOD_GROUPS.map((bloodGroup) => {
+      const totalIn = totalsMap[bloodGroup]?.in || 0;
+      const totalOut = totalsMap[bloodGroup]?.out || 0;
+      return {
+        bloodGroup,
+        totalIn,
+        totalOut,
+        availableBlood: totalIn - totalOut,
+      };
+    });
+
     return res.status(200).send({
       success: true,
       message: "Blood Group Data Fetched Successfully",
@@ -65,8 +49,7 @@ const bloodGroupDetailsController = async (req, res) => {
     console.log(error);
     return res.status(500).send({
       success: false,
-      message: "Blood Group Data Analytics API ",
-      error,
+      message: "Error in Blood Group Data Analytics API",
     });
   }
 };
